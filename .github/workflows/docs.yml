@@ -60,10 +60,9 @@ jobs:
         run: |
           mkdir -p docs
           cp -r docs-src/* docs/
-          mkdir -p docs/docs
-          cp -r target/doc/stem/* docs/docs/
-          cp -r target/doc/static.files docs/
-          cp -r target/doc/src docs/
+          cp -r target/doc/* docs/
+          mv docs/stem docs/docs
+          ln -s docs docs/stem
           
           mkdir -p docs/dist
           cp dist-cache/* docs/dist/
