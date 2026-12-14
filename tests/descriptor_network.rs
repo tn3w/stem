@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::Value;
 use stem::descriptor::network_status::RouterEntry;
 use stem::descriptor::remote::{DescriptorDownloader, Query, RemoteEndpoint};
+use stem::descriptor::server::RelayServerDescriptor;
 use stem::descriptor::{Descriptor, DocumentHandler, parse_bytes};
 use stem::directory::Fallback;
 
@@ -91,6 +92,15 @@ fn compare_with_python(stem_path: &str, content: &[u8], descriptor_type: &str) {
     );
 }
 
+fn without_relays_python_rejects(content: &[u8]) -> Vec<u8> {
+    let relays = RelayServerDescriptor::parse_many(content, true).unwrap();
+    relays
+        .iter()
+        .filter(|relay| relay.onion_key.is_some())
+        .flat_map(|relay| relay.raw_contents.clone())
+        .collect()
+}
+
 #[tokio::test]
 async fn live_server_descriptors_match_python_stem() {
     let Some(stem_path) = python_stem_path() else {
@@ -99,6 +109,7 @@ async fn live_server_descriptors_match_python_stem() {
     };
     let downloader = DescriptorDownloader::new();
     let content = fetch(downloader.get_server_descriptors(&[]).unwrap()).await;
+    let content = without_relays_python_rejects(&content);
     compare_with_python(&stem_path, &content, "server-descriptor 1.0");
 }
 

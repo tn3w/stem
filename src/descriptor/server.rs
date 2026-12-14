@@ -22,16 +22,15 @@ use crate::exit_policy::{ExitPolicy, MicroExitPolicy};
 use crate::validation::{is_hex_digits, is_valid_fingerprint, is_valid_nickname};
 use crate::version::Version;
 
-const REQUIRED_FIELDS: [&str; 6] = [
+const REQUIRED_FIELDS: [&str; 5] = [
     "router",
     "bandwidth",
     "published",
-    "onion-key",
     "signing-key",
     "router-signature",
 ];
 
-const SINGLE_FIELDS: [&str; 23] = [
+const SINGLE_FIELDS: [&str; 24] = [
     "identity-ed25519",
     "master-key-ed25519",
     "platform",
@@ -51,6 +50,7 @@ const SINGLE_FIELDS: [&str; 23] = [
     "allow-single-hop-exits",
     "tunnelled-dir-server",
     "proto",
+    "onion-key",
     "onion-key-crosscert",
     "ntor-onion-key",
     "ntor-onion-key-crosscert",
@@ -352,9 +352,11 @@ fn required_fields(is_bridge: bool) -> Vec<&'static str> {
         false => REQUIRED_FIELDS.to_vec(),
         true => {
             let mut fields = vec!["router-digest"];
-            fields.extend(REQUIRED_FIELDS.iter().filter(|field| {
-                !matches!(**field, "onion-key" | "signing-key" | "router-signature")
-            }));
+            fields.extend(
+                REQUIRED_FIELDS.iter().filter(|field| {
+                    !matches!(**field, "signing-key" | "router-signature")
+                }),
+            );
             fields
         }
     }
@@ -747,8 +749,13 @@ impl RelayServerDescriptor {
     }
 
     fn check_relay_constraints(&self) -> Result<()> {
+        if self.onion_key.is_none() && self.onion_key_crosscert.is_some() {
+            return Err(Error::parse(
+                "Descriptor must have a 'onion-key' when onion-key-crosscert is present",
+            ));
+        }
         if self.ed25519_certificate.is_some() {
-            if self.onion_key_crosscert.is_none() {
+            if self.onion_key.is_some() && self.onion_key_crosscert.is_none() {
                 return Err(Error::parse(
                     "Descriptor must have a 'onion-key-crosscert' when identity-ed25519 \
                     is present",

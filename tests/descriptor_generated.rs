@@ -12,7 +12,7 @@ use stem::descriptor::network_status::{
     KeyCertificate, NetworkStatusDocumentV2, NetworkStatusDocumentV3,
 };
 use stem::descriptor::server::{RelayServerDescriptor, create_signing_key};
-use stem::descriptor::{DocumentHandler, parse_bytes};
+use stem::descriptor::{AttrValue, DocumentHandler, parse_bytes};
 
 struct Generated {
     name: &'static str,
@@ -25,10 +25,8 @@ fn generated() -> Vec<Generated> {
     let key = create_signing_key().unwrap();
     let none = Vec::new();
     let v3_options = HiddenServiceV3Options::default();
-    let bandwidth_header = vec![(
-        "version".to_string(),
-        stem::descriptor::AttrValue::Text("1.2.0".to_string()),
-    )];
+    let bandwidth_header =
+        vec![("version".to_string(), AttrValue::Text("1.2.0".to_string()))];
     vec![
         Generated {
             name: "relay server",
@@ -193,4 +191,25 @@ fn generated_descriptors_are_accepted_like_python_stem() {
         "{} disagreements",
         disagreements.len()
     );
+}
+
+#[test]
+fn relays_may_omit_their_onion_key() {
+    let key = create_signing_key().unwrap();
+    let parse = |attributes: &[(&str, &str)], exclude: &[&str]| {
+        let attributes = attributes
+            .iter()
+            .map(|(name, value)| (name.to_string(), AttrValue::Text(value.to_string())))
+            .collect();
+        let content =
+            RelayServerDescriptor::content(&attributes, exclude, Some(&key), None);
+        RelayServerDescriptor::parse(&content.unwrap(), true)
+    };
+
+    assert!(parse(&[], &[]).unwrap().onion_key.is_some());
+    assert!(parse(&[], &["onion-key"]).unwrap().onion_key.is_none());
+
+    let crosscert = "\n-----BEGIN CROSSCERT-----\nAAAA\n-----END CROSSCERT-----";
+    let error = parse(&[("onion-key-crosscert", crosscert)], &["onion-key"]);
+    assert!(error.unwrap_err().to_string().contains("'onion-key'"));
 }
