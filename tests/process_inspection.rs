@@ -124,7 +124,8 @@ fn finds_processes_by_port_and_open_file() {
     let file = std::fs::File::create(&path).unwrap();
     assert_eq!(pid_by_open_file(&path), Some(std::process::id()));
     drop(file);
-    assert_eq!(pid_by_open_file(&path), None);
+    // A child process another test just started can hold the file until it runs its program.
+    assert_ne!(pid_by_open_file(&path), Some(std::process::id()));
 }
 
 fn established(
