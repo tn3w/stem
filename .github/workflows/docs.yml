@@ -20,10 +20,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
       - name: Generate rustdoc
         run: cargo doc --no-deps
@@ -31,7 +33,7 @@ jobs:
           RUSTDOCFLAGS: "--default-theme=dark"
 
       - name: Restore cached archives
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dist-cache
           key: dist-archives-${{ github.run_id }}
@@ -51,7 +53,7 @@ jobs:
           git archive --format=zip --prefix=stem-${VERSION}/ HEAD -o "dist-cache/${ARCHIVE_NAME}.zip"
 
       - name: Save archives to cache
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dist-cache
           key: dist-archives-${{ github.run_id }}
@@ -97,7 +99,7 @@ jobs:
           done
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
@@ -157,7 +159,7 @@ jobs:
           sed -i "s|>VERSION</span>|>v${VERSION}</span>|g" docs/dist/index.html
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: docs
 
@@ -170,4 +172,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
