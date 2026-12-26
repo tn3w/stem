@@ -3,7 +3,7 @@ use std::ops::Deref;
 
 use chrono::NaiveDateTime;
 use rsa::traits::PublicKeyParts;
-use rsa::{BigUint, RsaPrivateKey, RsaPublicKey};
+use rsa::{BoxedUint, PrivateKey, PublicKey, hazmat};
 use sha1::{Digest, Sha1};
 
 use crate::address::{is_valid_ipv4_address, is_valid_ipv6_address, parse_port};
@@ -611,10 +611,10 @@ pub fn annotation_map(lines: &[String]) -> indexmap::IndexMap<String, Option<Str
         .collect()
 }
 
-fn rsa_public_key(block: &str) -> Result<RsaPublicKey> {
+fn rsa_public_key(block: &str) -> Result<PublicKey> {
     use rsa::pkcs1::DecodeRsaPublicKey;
     let der = bytes_for_block(block)?;
-    RsaPublicKey::from_pkcs1_der(&der)
+    PublicKey::from_pkcs1_der(&der)
         .map_err(|error| Error::parse(format!("Invalid RSA public key: {error}")))
 }
 
@@ -623,7 +623,7 @@ pub fn digest_for_signature(
     signature_block: &str,
 ) -> Result<Vec<u8>> {
     let key = rsa_public_key(signing_key_block)?;
-    if key.n().bits() > 4096 {
+    if key.n().bit_width_vartime() > 4096 {
         return Err(Error::parse(
             "RSA keys larger than 4096 bits aren't supported",
         ));
@@ -633,12 +633,13 @@ pub fn digest_for_signature(
     if signature.len() != modulus_length {
         return Err(Error::parse("Verification failed, malformed data"));
     }
-    let decrypted = BigUint::from_bytes_be(&signature).modpow(key.e(), key.n());
-    let mut block = decrypted.to_bytes_be();
-    if block.len() > modulus_length {
-        return Err(Error::parse("Verification failed, malformed data"));
-    }
-    block.splice(0..0, vec![0u8; modulus_length - block.len()]);
+    let malformed = |_| Error::parse("Verification failed, malformed data");
+    let message = BoxedUint::from_be_slice(&signature, key.n().bits_precision())
+        .map_err(malformed)?;
+    let decrypted = hazmat::rsa_encrypt(&key, &message)
+        .map_err(|error| Error::parse(format!("Verification failed: {error}")))?
+        .to_be_bytes();
+    let block = &decrypted[decrypted.len() - modulus_length..];
     if block[..2] != [0x00, 0x01] {
         return Err(Error::parse("Verification failed, identifier missing"));
     }
@@ -948,7 +949,7 @@ impl RelayServerDescriptor {
     pub fn content(
         attributes: &Attributes,
         exclude: &[&str],
-        signing_key: Option<&RsaPrivateKey>,
+        signing_key: Option<&PrivateKey>,
         exit_policy: Option<&ExitPolicy>,
     ) -> Result<Vec<u8>> {
         let default_policy = ExitPolicy::new(&["reject *:*"])?;
@@ -1018,7 +1019,7 @@ impl RelayServerDescriptor {
         attributes: &Attributes,
         exclude: &[&str],
         validate: bool,
-        signing_key: Option<&RsaPrivateKey>,
+        signing_key: Option<&PrivateKey>,
         exit_policy: Option<&ExitPolicy>,
     ) -> Result<Self> {
         let content = Self::content(attributes, exclude, signing_key, exit_policy)?;
@@ -1026,13 +1027,13 @@ impl RelayServerDescriptor {
     }
 }
 
-pub fn create_signing_key() -> Result<RsaPrivateKey> {
-    RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 1024).map_err(|error| {
+pub fn create_signing_key() -> Result<PrivateKey> {
+    PrivateKey::new(&mut rand::rngs::SysRng, 1024).map_err(|error| {
         Error::invalid_input(format!("Unable to generate a signing key: {error}"))
     })
 }
 
-pub fn signing_key_block(private_key: &RsaPrivateKey) -> Result<String> {
+pub fn signing_key_block(private_key: &PrivateKey) -> Result<String> {
     use rsa::pkcs1::EncodeRsaPublicKey;
     let der = private_key
         .to_public_key()
@@ -1052,7 +1053,7 @@ fn base64_standard(content: &[u8]) -> String {
 
 pub fn append_router_signature(
     mut content: Vec<u8>,
-    private_key: &RsaPrivateKey,
+    private_key: &PrivateKey,
 ) -> Result<Vec<u8>> {
     let digest = Sha1::digest(&content);
     let signature = private_key

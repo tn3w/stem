@@ -2,7 +2,7 @@ use std::ops::Deref;
 
 use chrono::NaiveDateTime;
 use indexmap::IndexMap;
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 
 use crate::address::{is_valid_ipv4_address, is_valid_ipv6_address, parse_port};
 use crate::descriptor::server::append_router_signature;
@@ -841,7 +841,7 @@ impl RelayExtraInfoDescriptor {
     pub fn content(
         attributes: &Attributes,
         exclude: &[&str],
-        signing_key: Option<&RsaPrivateKey>,
+        signing_key: Option<&PrivateKey>,
     ) -> Result<Vec<u8>> {
         let header = [
             (
@@ -875,7 +875,7 @@ impl RelayExtraInfoDescriptor {
         attributes: &Attributes,
         exclude: &[&str],
         validate: bool,
-        signing_key: Option<&RsaPrivateKey>,
+        signing_key: Option<&PrivateKey>,
     ) -> Result<Self> {
         Self::parse(&Self::content(attributes, exclude, signing_key)?, validate)
     }
