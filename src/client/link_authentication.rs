@@ -2,7 +2,7 @@ use chrono::{DateTime, Duration, NaiveDateTime, TimeZone, Utc};
 use rsa::pkcs1::EncodeRsaPublicKey;
 use rsa::pkcs8::DecodePublicKey;
 use rsa::traits::PublicKeyParts;
-use rsa::{Pkcs1v15Sign, RsaPublicKey};
+use rsa::{Pkcs1v15Sign, PublicKey};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
@@ -132,8 +132,8 @@ impl X509 {
         })
     }
 
-    fn public_key(&self) -> Result<RsaPublicKey> {
-        RsaPublicKey::from_public_key_der(&self.public_key_info)
+    fn public_key(&self) -> Result<PublicKey> {
+        PublicKey::from_public_key_der(&self.public_key_info)
             .map_err(|_| malformed("key isn't RSA"))
     }
 
@@ -145,7 +145,7 @@ impl X509 {
         }
     }
 
-    fn check_signed_by(&self, signer: &RsaPublicKey) -> Result<()> {
+    fn check_signed_by(&self, signer: &PublicKey) -> Result<()> {
         let (digest_info, digest) = match self.signature_algorithm.as_slice() {
             SHA256_WITH_RSA => {
                 (SHA256_DIGEST_INFO, Sha256::digest(&self.signed).to_vec())
@@ -185,7 +185,7 @@ fn require(certificates: &[Certificate], cert_type: CertType) -> Result<&Certifi
     })
 }
 
-fn rsa_fingerprint(key: &RsaPublicKey) -> Result<String> {
+fn rsa_fingerprint(key: &PublicKey) -> Result<String> {
     let der = key
         .to_pkcs1_der()
         .map_err(|_| malformed("identity key can't be encoded"))?;
@@ -198,7 +198,7 @@ fn check_rsa_chain(
     certificates: &[Certificate],
     tls_certificate: &[u8],
     now: DateTime<Utc>,
-) -> Result<RsaPublicKey> {
+) -> Result<PublicKey> {
     let identity = X509::parse(&require(certificates, CertType::Identity)?.value)?;
     let identity_key = identity.public_key()?;
     if identity_key.size() * 8 != IDENTITY_KEY_BITS {
@@ -235,7 +235,7 @@ fn parse_ed25519(
 fn check_cross_certificate(
     certificate: &Certificate,
     identity_key: &[u8],
-    rsa_key: &RsaPublicKey,
+    rsa_key: &PublicKey,
     now: DateTime<Utc>,
 ) -> Result<()> {
     let value = &certificate.value;
@@ -265,7 +265,7 @@ fn check_cross_certificate(
 fn check_ed25519_chain(
     certificates: &[Certificate],
     tls_certificate: &[u8],
-    rsa_key: &RsaPublicKey,
+    rsa_key: &PublicKey,
     now: DateTime<Utc>,
 ) -> Result<Option<[u8; 32]>> {
     let signing = find_one(certificates, CertType::Ed25519Signing)?;
